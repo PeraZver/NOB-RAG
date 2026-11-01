@@ -651,3 +651,7 @@ body {
 .book-search::placeholder {
   color: rgba(245, 240, 231, 0.6);
 }
+.book-count {
+  opacity: 0.7;
+  font-weight: normal;
+}

@@ -29,6 +29,7 @@ function getActiveBook() {
 }
 
 const bookSearch = document.getElementById("book-search");
+const bookCount = document.getElementById("book-count");
 bookSearch.addEventListener("input", () => renderBooks());
 
 function normalizeSearch(value) {
@@ -54,6 +55,7 @@ function renderBooks() {
     ? state.books.filter((book) =>
         normalizeSearch(`${book.author || ""} ${book.display_title || ""} ${book.title}`).includes(query))
     : state.books;
+  bookCount.textContent = `(${query ? `${visibleBooks.length} of ${state.books.length}` : state.books.length})`;
   if (query && visibleBooks.length === 0) {
     const empty = document.createElement("div");
     empty.className = "book-meta";
