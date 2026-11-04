@@ -4,6 +4,10 @@ This folder holds the Python tooling used to process books, build local RAG inde
 
 ## Code Layout
 
+- `source/merge_site_pdfs.py`
+  Downloads PDF links from a web page and merges them into one bookmarked PDF.
+- `source/run_rag_pipeline.py`
+  Runs PDF processing, local and shared indexing, and campaign JSON extraction; can resume from existing chunks.
 - `source/rag/`
   Retrieval engine, provider wrappers, Chroma indexing, interactive querying, and the browser app.
 - `source/text_processing/`
@@ -17,27 +21,27 @@ This folder holds the Python tooling used to process books, build local RAG inde
 
 `text_processing/extract_pdf_to_jsonl.py`
 
-Reads a PDF with `pdfplumber` one page at a time and writes `pages.jsonl` plus `metadata.json`.
+Extracts embedded PDF text with `pdfplumber` one page at a time and writes `pages.jsonl` plus source information in `metadata.json`. Scanned pages are not OCR-processed.
 
 `text_processing/clean_pages_jsonl.py`
 
-Cleans `pages.jsonl` before chunking by fixing print-layout artifacts and footnote noise.
+Cleans `pages.jsonl` before chunking by fixing print-layout artifacts and footnote noise, which can improve retrieval quality.
 
 `text_processing/chunk_pages_jsonl.py`
 
-Builds overlapping retrieval chunks from cleaned pages and writes `chunks.jsonl`.
+Combines cleaned page text into overlapping retrieval chunks and writes `chunks.jsonl`. The defaults are 800 words per chunk and 120 words of overlap; each chunk keeps its ID and source page numbers.
 
 `text_processing/validate_chunks_jsonl.py`
 
-Checks chunk sizes, continuity, and basic JSONL consistency.
+Checks chunk sizes, continuity, and basic JSONL consistency before indexing.
 
 `rag/build_chroma_index.py`
 
-Builds the local ChromaDB index from `chunks.jsonl` using `BAAI/bge-m3`.
+Embeds chunks in batches with `BAAI/bge-m3` and stores their text, vectors, and book/page metadata in a persistent ChromaDB collection under the book's `chroma_db/` directory. Uses cosine similarity. By default, chunks with IDs already in the collection are skipped; use `--reset` to rebuild the collection, including after changing chunk text while retaining existing IDs.
 
 `rag/build_shared_chroma_index.py`
 
-Builds one shared ChromaDB library across all discovered book folders with globally unique multi-book chunk IDs and book-aware metadata.
+Discovers book folders containing `chunks.jsonl` and embeds their chunks into one persistent collection under `shared_chroma_db/`. IDs include each book's slug to stay unique across books, and metadata supports filtering by book or querying the whole library. Like the per-book index, it skips existing IDs by default; use `--reset` to rebuild. The first run may download the embedding model.
 
 ### RAG execution in CLI and in browser
 
@@ -96,6 +100,24 @@ All commands below assume you first switch into the source root:
 
 ```powershell
 cd ".\source"
+```
+
+Merge linked PDFs from a web page into one PDF:
+
+```powershell
+python merge_site_pdfs.py "https://example.com/book-page.html" --output "..\Book.pdf"
+```
+
+Run the end-to-end pipeline for a PDF (including campaign extraction and verification):
+
+```powershell
+python run_rag_pipeline.py "..\Book.pdf" --output-root .. --max-pages 20
+```
+
+To resume the pipeline from an existing book output folder, pass its path instead:
+
+```powershell
+python run_rag_pipeline.py --chunk-dir "..\Book"
 ```
 
 Run the extractor from the project root:
@@ -238,80 +260,6 @@ python -m text_processing.chunk_pages_jsonl "..\New Book\cleaned_pages.jsonl"
 python -m text_processing.validate_chunks_jsonl "..\New Book\chunks.jsonl"
 python -m rag.build_chroma_index "..\New Book" --reset
 python -m rag.build_shared_chroma_index
-```
-
-## Ubuntu Migration
-
-Copy the `source/` folder and your processed book directories to the Ubuntu machine so the `chunks.jsonl` and `chroma_db/` data come over together.
-By default, the browser app expects the book folders to sit next to `source/`.
-
-Recommended setup:
-
-```bash
-cd /path/to/project/source
-python3 -m venv .venv
-source .venv/bin/activate
-pip install --upgrade pip
-pip install -r requirements-rag.txt
-```
-
-Set your API key in a `.env` file at the project root, for example:
-
-```dotenv
-ANTHROPIC_API_KEY=...
-RAG_PROVIDER=anthropic
-ANTHROPIC_MODEL=claude-sonnet-4-6
-```
-
-or:
-
-```dotenv
-OPENAI_API_KEY=...
-RAG_PROVIDER=openai
-OPENAI_MODEL=gpt-4.1
-```
-
-Start the browser UI on Ubuntu:
-
-```bash
-cd /path/to/project/source
-python3 -m rag.run_rag_webapp
-```
-
-If you want it reachable from other devices on your network, bind to all interfaces:
-
-```bash
-cd /path/to/project/source
-RAG_WEBAPP_HOST=0.0.0.0 RAG_WEBAPP_PORT=8000 python3 -m rag.run_rag_webapp
-```
-
-Then open `http://<ubuntu-ip>:8000` in the browser.
-
-Example clean layout on the new PC:
-
-```text
-project/
-  source/
-    rag/
-      text_processing/
-      campaigns/
-      requirements-rag.txt
-  Nikola Anic - Dvanaesta dalmatinska udarna brigada/
-    chunks.jsonl
-    chroma_db/
-    metadata.json
-  Rako Druzjanic -11. dalmatinska brigada/
-    chunks.jsonl
-    chroma_db/
-    metadata.json
-  shared_chroma_db/
-```
-
-Optional custom book location:
-
-```bash
-cd /path/to/project/source
-RAG_BOOKS_ROOT=/path/to/my-books python3 -m rag.run_rag_webapp
 ```
 
 ## RAG Notes
