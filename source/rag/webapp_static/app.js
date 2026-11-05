@@ -126,6 +126,22 @@ function showMapMessage(text) {
   mapMessage.hidden = !text;
 }
 
+// Interpolate between two hex colors.
+function interpolateColor(color1, color2, ratio) {
+  const c1 = parseInt(color1.slice(1), 16);
+  const c2 = parseInt(color2.slice(1), 16);
+  const r1 = (c1 >> 16) & 255;
+  const g1 = (c1 >> 8) & 255;
+  const b1 = c1 & 255;
+  const r2 = (c2 >> 16) & 255;
+  const g2 = (c2 >> 8) & 255;
+  const b2 = c2 & 255;
+  const r = Math.round(r1 + (r2 - r1) * ratio);
+  const g = Math.round(g1 + (g2 - g1) * ratio);
+  const b = Math.round(b1 + (b2 - b1) * ratio);
+  return "#" + [r, g, b].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+
 // Catmull-Rom spline through the points, sampled into a dense polyline.
 function splinePath(points, steps = 12) {
   if (points.length < 3) {
@@ -149,6 +165,22 @@ function splinePath(points, steps = 12) {
   }
   path.push(points[points.length - 1]);
   return path;
+}
+
+// Create colored polyline segments with gradient from start to end.
+function drawGradientPolyline(splinedPath, startColor, endColor) {
+  if (splinedPath.length < 2) return;
+  for (let i = 0; i < splinedPath.length - 1; i++) {
+    const ratio = i / (splinedPath.length - 1);
+    const color = interpolateColor(startColor, endColor, ratio);
+    L.polyline([splinedPath[i], splinedPath[i + 1]], { 
+      color: color, 
+      weight: 3, 
+      opacity: 0.8,
+      lineCap: "round",
+      lineJoin: "round"
+    }).addTo(campaignLayer);
+  }
 }
 
 async function loadCampaign(focusFileIndex = null) {
@@ -184,7 +216,8 @@ async function loadCampaign(focusFileIndex = null) {
   const latLngs = data.points.map((point) => [point.lat, point.lng]);
   const unique = latLngs.filter((p, i) => i === 0 || p[0] !== latLngs[i - 1][0] || p[1] !== latLngs[i - 1][1]);
   if (unique.length > 1) {
-    L.polyline(splinePath(unique), { color: "#b3412c", weight: 3, opacity: 0.8 }).addTo(campaignLayer);
+    const splinedPath = splinePath(unique);
+    drawGradientPolyline(splinedPath, "#4a0e0e", "#ff8080");
   }
   const markers = [];
   let focusMarker = null;
