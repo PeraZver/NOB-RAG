@@ -30,4 +30,4 @@ def resolve_provider_model(provider: str, explicit_model: str | None = None) -> 
     if provider == "anthropic":
         return os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5")
     # Default to a general-purpose text model for grounded book Q&A.
-    return os.getenv("OPENAI_MODEL", "gpt-5")
+    return os.getenv("OPENAI_MODEL", "gpt-6.2-sol")
